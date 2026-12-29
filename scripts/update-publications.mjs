@@ -17,6 +17,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const AUTHOR_ID = 'A5040469421'; // Prof. Peichen Yu (NYCU)
+const HOME_INSTITUTION_ID = 'I148366613'; // National Yang Ming Chiao Tung University on OpenAlex
 const MAILTO = 'peichen.yu@nycu.edu.tw';
 const DATA_FILE = 'data/publications.json';
 const IGNORE_FILE = 'scripts/publications-ignore.json';
@@ -39,6 +40,16 @@ async function fetchAllWorks() {
         cursor = json.results?.length ? json.meta?.next_cursor : null;
     }
     return works;
+}
+
+// OpenAlex merges other researchers named Peichen Yu (e.g. an InSAR group at
+// the Chinese Academy of Sciences) into the same author profile. Keep a work
+// only if the profile's authorship on it lists NYCU, or lists no institution
+// at all (some SPIE proceedings carry no affiliation data).
+function affiliatedWithHome(w) {
+    const mine = (w.authorships || []).filter(a => (a.author?.id || '').endsWith(AUTHOR_ID));
+    const insts = mine.flatMap(a => a.institutions || []).map(i => i.id || '');
+    return insts.length === 0 || insts.some(id => id.endsWith(HOME_INSTITUTION_ID));
 }
 
 function toEntry(w) {
@@ -89,6 +100,7 @@ async function main() {
         const d = normDoi(w.doi);
         if (!d || !w.title || w.publication_year < 2021) return false;
         if (SKIP_TYPES.has(w.type)) return false;
+        if (!affiliatedWithHome(w)) return false;
         if (existing.has(d) || ignored.has(d) || seen.has(d)) return false;
         seen.add(d);
         return true;
